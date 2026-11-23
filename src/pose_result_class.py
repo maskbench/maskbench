@@ -169,7 +169,8 @@ class VideoPoseResult:
                     pose_keypoints = [
                         PoseKeypoint(
                             x=k["x"], 
-                            y=k["y"], 
+                            y=k["y"],
+                            hand=k["hand"],
                             confidence=k.get("confidence", None)
                         ) for k in keypoints
                     ]
@@ -184,6 +185,7 @@ class VideoPoseResult:
                             x=k["x"], 
                             y=k["y"],
                             z=k["z"],
+                            hand=k["hand"],
                             confidence=k.get("confidence", None)
                         ) for k in keypoints
                     ]
