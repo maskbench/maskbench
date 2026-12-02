@@ -217,6 +217,57 @@ output/
       └── config.yml
 ```
 
+<details>
+<summary>NPZ export check (JSON → NPZ equivalence)</summary>
+
+`NpzFormat.save_npz` ([src/save_formats/npz_format.py](src/save_formats/npz_format.py)) converts `poses/<Estimator>/<video>_poses.json` into `npz/<Estimator>/<video>.npz`.
+[src/tests/save_formats/npz_equivalence.py](src/tests/save_formats/npz_equivalence.py) checks that each NPZ holds the same data as its JSON.
+It rebuilds the expected arrays from the raw JSON with plain `json.load`, not with `VideoPoseResult.from_json` or `NpzFormat`, so a bug in the converter cannot also hide in the reference. An earlier bug dropped hand keypoints exactly this way.
+
+**What is checked for each JSON/NPZ pair**
+
+| Check | Status | What it means |
+|---|---|---|
+| `coverage` | FAIL / WARN | Every JSON has an NPZ (FAIL if not); an NPZ without a JSON or an empty JSON is a WARN; an empty NPZ is a FAIL. `save_npz` only logs its errors, so a failed save leaves the NPZ silently missing. |
+| `stale` | WARN / FAIL | WARN if the NPZ is older than its JSON. With `--fixed-after`, FAIL if the NPZ was written before that date. `save_npz` never overwrites an existing NPZ. |
+| `keys` | FAIL / WARN | All 16 expected keys are present (FAIL if any are missing, WARN for extra keys). |
+| `pickled` | FAIL | A key holds an object array (e.g. `None`). NPZ files are loaded without `allow_pickle`, so they must contain plain arrays only. The other keys are still checked. |
+| `metadata` | FAIL | `video_name`, `fps`, `frame_width` and `frame_height` match the JSON. `corpus`/`speaker`/`clip_id`/`category`/`subtype` match `parse_filename`, with NaN for labels it can't parse. |
+| `shape`, `frames` | FAIL | Arrays have shape `(T, K, dims+1)`, where T is the JSON frame count. Body: `K=33`, xyz+conf for world, xy+conf for image. Hands: `K=21`. |
+| `lost_values` | FAIL | **The main check:** the JSON has a number but the NPZ has NaN. |
+| `extra_values` | FAIL | The JSON has `None` but the NPZ has a number. |
+| `values` | FAIL | Both have numbers but they differ. |
+| `presence` | FAIL | Frames with at least one numeric coordinate, JSON vs NPZ, per body/hand array. This would have caught the hand bug. |
+| `dropped_by_converter` | WARN / FAIL | Things the converter drops on purpose: frames with more than one person (only person `[0]` is kept), frames where person `[0]` is empty but another person has data, and hand keypoints with `hand=None`. FAIL for two hands with the same side label in one frame, which `save_npz` cannot store. |
+| `sanity` | FAIL / WARN | No `inf` values (FAIL). WARN if confidence is outside [0, 1] or a world coordinate is beyond ±5 m. |
+
+`None` in the JSON becomes NaN in the NPZ, and that is expected. The estimators set keypoints to `None` when they are out of frame or below the confidence threshold.
+A failure means numbers were lost, added or changed.
+
+**Running it** (from `src/`)
+
+```bash
+# whole run directory (expects poses/ and npz/ inside it)
+python tests/save_formats/npz_equivalence.py --root <run_dir> [--estimator NAME ...] [--fixed-after 2026-12-01T00:00]
+# random subset: N files per (estimator, category), fixed seed
+python tests/save_formats/npz_equivalence.py --root <run_dir> --sample 20 --seed 42
+# single pair
+python tests/save_formats/npz_equivalence.py --pair <video>_poses.json <video>.npz
+```
+
+It writes `npz_equivalence_report.csv`, grouped by issue type and then by file. In the `issue` column, per-file numbers are replaced with `N`; the actual number (usually a frame count) is in `detail`.
+The terminal summary shows, per estimator, how many frames have data in the JSON vs the NPZ, and the number of files for each issue type. The exit code is 1 if any check fails.
+
+**Unit tests** ([src/tests/save_formats/test_npz_equivalence.py](src/tests/save_formats/test_npz_equivalence.py)) use small hand-made JSON files run through the real `from_json` and `save_npz`, so they need no data.
+They cover hands present, left hand only, right hand only and no hands; all-`None` persons; multiple persons; missing confidence; unparseable names; and two hands with the same side label.
+They also check that the checker catches dropped hands, a `from_json` that loses hands, lost or corrupted values, pickled objects and stale files.
+
+```bash
+cd src && python -m unittest tests.save_formats.test_npz_equivalence -v
+```
+
+</details>
+
 ## 📄 Report Abstract 
 Pose estimation plays a critical role in numerous computer vision applications but remains challenging in scenarios involving privacy-sensitive data and in real-world, unconstrained videos like TED Talks, that are not recorded under controlled laboratory conditions.
 To address the issue of sharing datasets across academic institutions without compromising privacy, we explore how masking strategies like blurring, pixelation, contour overlays, and solid fills impact pose estimation performance.
