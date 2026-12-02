@@ -112,7 +112,8 @@ class NpzFormat(SpecialFormat):
             logging.error(f"Failed to parse filename: {video_name}. Skipping adding text to frame.")
             corpus, speaker, clip_id, category, subtype = np.nan, np.nan, np.nan, np.nan, np.nan
         else:
-            corpus, speaker, clip_id, category, subtype = result.values()
+            # parse_filename leaves unrecognised labels as None; store NaN so the npz loads without allow_pickle
+            corpus, speaker, clip_id, category, subtype = (np.nan if v is None else v for v in result.values())
 
         persons_world_landmark = [frame.persons_world_landmark for frame in frames] # 3d
         hand_world_landmark = [frame.hands_world_landmark for frame in frames] # 3d
