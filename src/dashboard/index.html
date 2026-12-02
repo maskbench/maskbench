@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>MaskBench · Results dashboard</title>
+  <link rel="stylesheet" href="styles.css">
+  <script src="app.js" defer></script>
+</head>
+<body>
+  <header>
+    <div><span class="eyebrow">MASKBENCH</span><h1>Results dashboard</h1><p>Compare processed videos, explore plots, and review metrics.</p></div>
+    <button id="open-folder" class="primary">Choose output folder</button>
+    <input id="folder" type="file" webkitdirectory multiple hidden>
+  </header>
+  <main>
+    <div class="toolbar">
+      <label>Benchmark run <select id="run" disabled><option>No folder selected</option></select></label>
+      <p id="status" role="status" aria-live="polite">Choose a run folder or an output folder containing multiple runs. Files stay in your browser.</p>
+    </div>
+    <nav aria-label="Dashboard sections">
+      <button class="tab active" data-panel="videos" aria-current="page">Videos <span id="video-count">0</span></button>
+      <button class="tab" data-panel="plots">Plots <span id="plot-count">0</span></button>
+      <button class="tab" data-panel="results">Results <span id="csv-count">0</span></button>
+    </nav>
+    <section id="videos">
+      <div class="section-heading"><div><h2>Processed videos</h2><p>Each model’s rendering, side by side.</p></div><label>Source video <select id="video" disabled><option>No videos available</option></select></label></div>
+      <div id="playback-controls" class="playback-controls">
+        <button id="play-all" disabled>Play all</button>
+        <input id="seek-all" type="range" min="0" max="0" step="0.01" value="0" aria-label="Seek all videos" disabled>
+        <output id="playback-time">0:00 / 0:00</output>
+        <span id="playback-status" role="status"></span>
+      </div>
+      <div id="video-grid" class="grid"></div>
+    </section>
+    <section id="plots" hidden>
+      <div class="section-heading"><div><h2>Evaluation plots</h2><p>Select a plot to open the full-size image.</p></div></div>
+      <div id="plot-grid" class="grid"></div>
+    </section>
+    <section id="results" hidden>
+      <div class="section-heading"><div><h2>Results table</h2><p>Click a column heading to sort.</p></div><label>CSV file <select id="csv" disabled><option>No CSV files available</option></select></label></div>
+      <div class="table-tools"><label>Filter rows <input id="filter" type="search" placeholder="Search any value…"></label><a id="download" hidden download>Download CSV ↗</a></div>
+      <p id="row-count" class="muted" role="status"></p>
+      <div id="table-container" class="table-container"></div>
+      <aside id="metric-guide" class="metric-guide" aria-labelledby="metric-guide-title" hidden>
+        <h3 id="metric-guide-title">How to read the metrics</h3>
+        <dl id="metric-descriptions"></dl>
+        <p>Descriptions follow MaskBench’s metric implementations. Motion units depend on the run configuration: pixels per frame or per second, squared for acceleration and cubed for jerk. Compare motion values on the same videos and time scale.</p>
+      </aside>
+    </section>
+  </main>
+  <footer>MaskBench / Local output explorer <span>Re-select the folder to load newly generated files.</span></footer>
+</body>
+</html>
