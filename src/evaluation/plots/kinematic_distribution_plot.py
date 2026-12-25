@@ -1,5 +1,6 @@
 from typing import Dict, List, Tuple
 from itertools import cycle
+import logging
 
 import numpy as np
 import numpy.ma as ma
@@ -35,6 +36,8 @@ class KinematicDistributionPlot(Plot):
         self.metric_name = metric_name
         self.unit = None
         self.n_bins = 10
+        if kinematic_limit is not None and (not np.isfinite(kinematic_limit) or kinematic_limit <= 0):
+            raise ValueError('kinematic_limit must be finite and positive')
         self.kinematic_limit = kinematic_limit
         
         # Define a variety of marker shapes for different models
@@ -46,7 +49,7 @@ class KinematicDistributionPlot(Plot):
     def _flatten_clip_validate(self, values: np.ndarray) -> np.ndarray:
         """
         Process input values by:
-        1. Removing masked and NaN values
+        1. Removing masked and nonfinite values
         2. Flattening the array
         3. Clipping values to the kinematic limit
         
@@ -56,21 +59,19 @@ class KinematicDistributionPlot(Plot):
         Returns:
             Flattened array of valid values clipped to kinematic limit
         """
-        # Handle masked values if it's a masked array
-        if isinstance(values, ma.MaskedArray):
-            valid_values = values[~values.mask].data
-        else:
-            valid_values = values
-            
-        valid_values = valid_values[~np.isnan(valid_values)] # Remove NaN values
-        flattened_values = valid_values.flatten()
-        clipped_values = np.clip(flattened_values, -self.kinematic_limit, self.kinematic_limit)
-        return clipped_values
+        return np.clip(self._finite_values(values), 0, self.kinematic_limit)
+
+    @staticmethod
+    def _finite_values(values: np.ndarray) -> np.ndarray:
+        flattened = ma.asarray(values).compressed()
+        return flattened[np.isfinite(flattened)]
 
     def _compute_distribution(self, values: np.ndarray, bin_edges: np.ndarray) -> np.ndarray:
+        if len(values) == 0:
+            return np.zeros(len(bin_edges) - 1, dtype=float)
         hist, _ = np.histogram(values, bins=bin_edges)
         return (hist / len(values)) * 100
-    
+
     def _create_bin_edges_and_labels(self) -> Tuple[np.ndarray, List[str]]:
         """
         Create bin edges and corresponding labels for the kinematic distribution.
@@ -80,17 +81,18 @@ class KinematicDistributionPlot(Plot):
                 - np.ndarray: Bin edges for histogram computation
                 - List[str]: Human-readable labels for the bins
         """
-        diff = self.kinematic_limit / self.n_bins
-        # if n_bins is 10, then we want to have 11 bins, for the last bin which contains all values greater than the kinematic limit
-        # the last value in np.linspace is excluded (that's why we add 2 to n_bins)
-        bin_edges = np.linspace(0, self.kinematic_limit + diff, self.n_bins + 2).astype(int)
-        
+        # The last bucket includes values at or above the exact limit.
+        regular_edges = np.linspace(0, self.kinematic_limit, self.n_bins + 1)
+        if not np.all(np.diff(regular_edges) > 0):
+            raise ValueError('kinematic_limit is too small for distinct bin edges')
+        bin_edges = np.append(regular_edges, np.inf)
+
         bin_labels = []
         for i in range(len(bin_edges) - 1):
             if i == len(bin_edges) - 2:
-                bin_labels.append(f'> {bin_edges[i]}')
+                bin_labels.append(f'>= {bin_edges[i]:g}')
             else:
-                bin_labels.append(f'[{bin_edges[i]},{bin_edges[i+1]}]')
+                bin_labels.append(f'[{bin_edges[i]:g},{bin_edges[i+1]:g})')
                 
         return bin_edges, bin_labels
 
@@ -123,24 +125,44 @@ class KinematicDistributionPlot(Plot):
         pose_estimator_magnitude_results = {} # store the magnitude results for each pose estimator
 
         for pose_estimator_name, video_results in pose_estimator_results.items():
-            self.unit = next(iter(video_results.values())).unit if self.unit is None else self.unit
-
             video_magnitudes = []
             pose_estimator_magnitude_results[pose_estimator_name] = {}
             for video_name, metric_result in video_results.items():
-                magnitude_result = metric_result.aggregate([COORDINATE_AXIS], method='vector_magnitude')
+                if self.unit is None:
+                    self.unit = metric_result.unit
+                if COORDINATE_AXIS not in metric_result.axis_names:
+                    raise ValueError('Kinematic distribution requires a coordinate axis')
+                if metric_result.values.ndim == 1:
+                    # Keep one element when reducing a lone coordinate vector;
+                    # MetricResult.aggregate otherwise gets a scalar without a mask.
+                    magnitudes = ma.sqrt(ma.sum(metric_result.values ** 2, keepdims=True))
+                else:
+                    magnitudes = metric_result.aggregate(
+                        [COORDINATE_AXIS], method='vector_magnitude'
+                    ).values
+                finite_magnitudes = self._finite_values(magnitudes)
+                if finite_magnitudes.size == 0:
+                    logging.warning('No valid %s magnitudes for model %s, video %s',
+                                    self.metric_name, pose_estimator_name, video_name)
+                    continue
+                video_magnitudes.append(np.median(finite_magnitudes))
+                pose_estimator_magnitude_results[pose_estimator_name][video_name] = finite_magnitudes
 
-                video_magnitudes.append(magnitude_result.aggregate_all(method='median'))
-                pose_estimator_magnitude_results[pose_estimator_name][video_name] = magnitude_result
-
-            pose_estimator_medians[pose_estimator_name] = np.median(video_magnitudes)
+            if video_magnitudes:
+                pose_estimator_medians[pose_estimator_name] = np.median(video_magnitudes)
+            else:
+                logging.warning('Skipping model %s: no valid %s magnitudes',
+                                pose_estimator_name, self.metric_name)
 
         if self.kinematic_limit is None:
-            # Calculate the maximum average magnitude of all pose estimators to set the bounds of the plot
-            # This maximum value is increased by 20%
-            raw_limit = max(pose_estimator_medians.values()) * 1.20
-            self.kinematic_limit = self._round_to_nearest_magnitude(raw_limit)
-        
+            # Increase the largest per-model median by 20%.
+            raw_limit = max(pose_estimator_medians.values(), default=0) * 1.20
+            if not np.isfinite(raw_limit) or raw_limit <= 0:
+                logging.warning('No positive finite %s limit; using 10', self.metric_name)
+                self.kinematic_limit = 10
+            else:
+                self.kinematic_limit = self._round_to_nearest_magnitude(raw_limit)
+
         if self.unit:
             self.config['xlabel'] = f'{self.metric_name} ({self.unit})'
         fig = self._setup_figure(add_title=add_title)
@@ -155,12 +177,10 @@ class KinematicDistributionPlot(Plot):
         x_positions = np.linspace(0, 1, len(bin_labels))
         
         # Second pass: flatten and clip the values
-        for model_name, video_results in pose_estimator_results.items():
-            model_values = []
-            for metric_result in video_results.values():
-                values = metric_result.values
-                flattened_valid_clipped_vals = self._flatten_clip_validate(values)
-                model_values.extend(np.abs(flattened_valid_clipped_vals.flatten()))
+        for model_name, video_results in pose_estimator_magnitude_results.items():
+            if not video_results:
+                continue
+            model_values = self._flatten_clip_validate(np.concatenate(list(video_results.values())))
                 
             distribution = self._compute_distribution(model_values, bin_edges)
             
@@ -187,9 +207,9 @@ class KinematicDistributionPlot(Plot):
         plt.xticks(x_positions, bin_labels, rotation=45)
         
         # Configure y-axis
-        y_ticks = np.arange(0, 90, 20)
+        y_ticks = np.arange(0, 101, 20)
         plt.yticks(y_ticks, [f'{x:.2f} %' for x in y_ticks])
-        plt.ylim(0, 90)
+        plt.ylim(0, 100)
         
         # Configure grid
         plt.grid(True, axis='y', alpha=0.3, linestyle='-', color='gray')
