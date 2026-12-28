@@ -12,6 +12,8 @@ Whether you’re testing a new model, comparing existing ones, or studying the i
 
 More details can be found in our report: https://maskbench.github.io/maskbench/
 
+**Leak + identity protocol.** MaskBench can also score the masking itself: does a person or a face show through the mask, and do the IDs that come with the masks stay with the same person? Case settings cover clinical, emergency, interview, focus group, gesture, classroom (teacher visible, children masked) and crowd recordings. See [docs/leak-identity-protocol.md](docs/leak-identity-protocol.md) and [config/leak-identity.yml](config/leak-identity.yml).
+
 ## 🛠️ Getting Started
 ### 🖥️ System Requirements
 

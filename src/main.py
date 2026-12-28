@@ -19,6 +19,13 @@ from scripts.raw_masked_experiment import run_raw_masked_experiment
 def main():
     config, config_file_path = load_config()
 
+    if "leak_identity" in config:
+        # Leak + identity protocol: scores masking output, not pose estimators (see src/deid).
+        from deid.protocol import run_protocol
+        run_protocol(config["leak_identity"])
+        print("Done")
+        return
+
     dataset_specification = config.get("dataset", {})
     dataset = load_dataset(dataset_specification)
     print("Dataset:", dataset.name)

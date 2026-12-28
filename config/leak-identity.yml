@@ -1,0 +1,41 @@
+# Leak + identity protocol: scores the output of masking pipelines (see docs/leak-identity-protocol.md).
+# When this section is present, MaskBench runs only this protocol and skips the pose-estimation pipeline.
+
+leak_identity:
+  name: example
+
+  # Pose model that finds people in the ORIGINAL video. Weights are looked up in the weights folder;
+  # published Ultralytics weights are downloaded by name.
+  probe:
+    weights: yolo11x-pose.pt
+    detection_confidence: 0.25
+
+  leak:
+    min_keypoint_confidence: 0.5  # keypoints below this are ignored
+    min_visible_keypoints: 3      # people with fewer confident keypoints are ignored
+    cover_threshold: 0.5          # a person leaks when less than this share of keypoints is masked
+    dilate_px: 2                  # forgive keypoints on the mask edge
+
+  identity:
+    min_track_seconds: 1.0        # IDs shorter than this count as short IDs
+    jump_factor: 1.0              # box jump (in box diagonals) that flags a suspected transfer
+    iou_threshold: 0.5            # box overlap needed to match an ID to a ground-truth person
+    min_component_share: 0.1      # mask pieces smaller than this share of the ID are left out of its box
+    min_id_area_share: 0.0005     # IDs smaller than this share of the frame are left out (leftover specks)
+
+  videos:
+    # Everyone masked: leaks lead.
+    - video: /datasets/emergency/videos/clip01.mp4
+      case: emergency
+      methods:
+        bytetrack: /datasets/emergency/masks/clip01_bytetrack.npz
+        sam2: /datasets/emergency/masks/clip01_sam2.npz
+        every_detection: {masks: /datasets/emergency/masks/clip01_dets.npz, ids: false}
+
+    # Teacher visible, children masked: needs ground truth that names the teacher.
+    - video: /datasets/classroom/videos/lesson01.mp4
+      case: classroom
+      ground_truth: /datasets/classroom/gt/lesson01.txt   # MOT format: frame,id,x,y,w,h (frames from 1)
+      keep_visible: [1]                                   # ground-truth ID of the teacher
+      methods:
+        keep_teacher: /datasets/classroom/masks/lesson01_keep_teacher.npz
