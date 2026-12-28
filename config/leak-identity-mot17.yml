@@ -1,0 +1,40 @@
+# Leak + identity protocol on MOT17-09 (public, CC BY-NC-SA 3.0), fetched with
+#   python src/scripts/fetch_mot17_sequence.py MOT17-09 assets/datasets/mot17
+# Masks go in /datasets/mot17/masks/ as .npz files with a `labels` array (frames, height, width), 0 = unmasked.
+# See docs/leak-identity-protocol.md.
+
+leak_identity:
+  name: mot17-09
+
+  probe:
+    weights: yolo11x-pose.pt
+    detection_confidence: 0.25
+
+  leak:
+    min_keypoint_confidence: 0.5
+    min_visible_keypoints: 3
+    cover_threshold: 0.5
+    dilate_px: 2
+
+  identity:
+    min_track_seconds: 1.0
+    jump_factor: 1.0
+    iou_threshold: 0.5
+    min_component_share: 0.1
+    min_id_area_share: 0.0005
+
+  videos:
+    # Everyone masked.
+    - video: /datasets/mot17/videos/MOT17-09.mp4
+      case: crowd
+      ground_truth: /datasets/mot17/gt/MOT17-09.txt
+      methods:
+        bytetrack: /datasets/mot17/masks/MOT17-09_bytetrack.npz
+
+    # Same clip as a keep-visible test: ground-truth person 1 (in 490 of 525 frames) stands in for the teacher.
+    - video: /datasets/mot17/videos/MOT17-09.mp4
+      case: classroom
+      ground_truth: /datasets/mot17/gt/MOT17-09.txt
+      keep_visible: [1]
+      methods:
+        bytetrack: /datasets/mot17/masks/MOT17-09_bytetrack.npz

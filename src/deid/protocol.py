@@ -26,13 +26,18 @@ def run_protocol(spec: Dict, output_root: str = "/output") -> Dict:
     os.makedirs(out_dir, exist_ok=True)
 
     results = {"name": name, "probe": probe, "leak_settings": leak_cfg, "identity_settings": id_cfg, "videos": {}}
+    probe_cache = {}  # the same video can be listed more than once (for example under two cases)
     for video in spec["videos"]:
         path = video["video"]
-        video_name = os.path.splitext(os.path.basename(path))[0]
-        print(f"[leak-identity] {video_name}: running the pose probe")
-        t0 = time.time()
-        poses, fps = run_pose_probe(path, probe)
-        print(f"[leak-identity] {video_name}: {sum(len(p) for p in poses)} person-frames in {time.time() - t0:.0f} s")
+        video_name = _entry_name(video, results["videos"])
+        if path in probe_cache:
+            poses, fps = probe_cache[path]
+        else:
+            print(f"[leak-identity] {video_name}: running the pose probe")
+            t0 = time.time()
+            poses, fps = run_pose_probe(path, probe)
+            probe_cache[path] = (poses, fps)
+            print(f"[leak-identity] {video_name}: {sum(len(p) for p in poses)} person-frames in {time.time() - t0:.0f} s")
         gt = load_mot(video["ground_truth"]) if video.get("ground_truth") else None
         case = get_case(video.get("case"))
         keep_ids = video.get("keep_visible", [])
@@ -84,6 +89,22 @@ def run_protocol(spec: Dict, output_root: str = "/output") -> Dict:
         fh.write(markdown_report(results))
     print(f"[leak-identity] written to {out_dir}")
     return results
+
+
+def _entry_name(video: Dict, taken: Dict) -> str:
+    """Name of a video entry in the results: its `name`, else the file name; the case is added when the
+    same file is listed twice, then a number if needed."""
+    if video.get("name"):
+        if video["name"] in taken:
+            raise ValueError(f"two videos are named '{video['name']}'")
+        return video["name"]
+    name = os.path.splitext(os.path.basename(video["video"]))[0]
+    if name in taken and video.get("case"):
+        name = f"{name} ({video['case']})"
+    base, n = name, 2
+    while name in taken:
+        name, n = f"{base} {n}", n + 1
+    return name
 
 
 def run_pose_probe(video_path: str, probe: Dict, batch: int = 16):

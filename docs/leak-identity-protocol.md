@@ -68,6 +68,18 @@ Put a `leak_identity` section in a config file (see `config/leak-identity.yml`),
 - `results.json`: all numbers plus the frame indices of every leak, switch and transfer;
 - `report.md`: the tables.
 
+Each video is reported under its file name. To score the same video under two cases, list it twice: the second entry is reported as `<file name> (<case>)`, or under the `name` you give the entry. The pose probe runs once per video file.
+
+### Public test data: MOT17
+
+`src/scripts/fetch_mot17_sequence.py` downloads one MOT17 training sequence and writes a video plus person-only ground truth in the format above. MOT17 is licensed CC BY-NC-SA 3.0 (non-commercial; cite Milan et al. 2016 and Dendorfer et al. 2021). Example:
+
+```
+python src/scripts/fetch_mot17_sequence.py MOT17-09 assets/datasets/mot17
+```
+
+`config/leak-identity-mot17.yml` scores masks for that sequence. The MOT17 server is slow (one 18-second sequence took about 3 hours here), so on a server it can be quicker to download MOT17.zip once and unpack it.
+
 ## Check against an earlier trial
 
 On a 45-second hospital clip (1125 frames, 6 people), the protocol reproduces the leak counts of the December 2026 detector trial exactly for all five masking methods:

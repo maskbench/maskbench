@@ -62,3 +62,25 @@ def test_unknown_case_is_refused(classroom):
     spec["videos"][0]["case"] = "kitchen"
     with pytest.raises(ValueError):
         protocol.run_protocol(spec, output_root=str(out))
+
+
+def test_same_video_twice_is_kept_apart_and_probed_once(classroom, monkeypatch):
+    spec, out = classroom
+    calls = []
+    probe = protocol.run_pose_probe
+    monkeypatch.setattr(protocol, "run_pose_probe", lambda path, p: calls.append(path) or probe(path, p))
+    second = dict(spec["videos"][0], case="crowd")
+    del second["keep_visible"]
+    spec["videos"].append(second)
+    res = protocol.run_protocol(spec, output_root=str(out))
+    assert list(res["videos"]) == ["class", "class (crowd)"]
+    assert res["videos"]["class (crowd)"]["methods"]["good"]["keep_visible"] is None
+    assert calls == ["class.mp4"]
+
+
+def test_duplicate_names_are_refused(classroom):
+    spec, out = classroom
+    spec["videos"][0]["name"] = "a"
+    spec["videos"].append(dict(spec["videos"][0]))
+    with pytest.raises(ValueError):
+        protocol.run_protocol(spec, output_root=str(out))
