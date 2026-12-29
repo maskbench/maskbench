@@ -5,6 +5,9 @@ at the keypoints the pose model is sure about and check whether they lie under t
 
 - A person leaks in a frame when fewer than `cover_threshold` of their visible keypoints are masked.
 - A face leaks when any visible face keypoint (COCO 0-4: nose, eyes, ears) is not masked.
+- Leak frames count a frame once, however many people show; in crowds almost every frame then leaks.
+  `leaked_people` and `face_leaked_people` count person-frames instead (one person in one frame), so
+  methods stay comparable when many people are in view.
 - Masks are dilated by `dilate_px` pixels first, so a keypoint on the mask edge does not count as a leak.
 
 The pose model can miss people too, so these numbers are a lower bound on what shows through.
@@ -41,6 +44,8 @@ def score_leaks(
     face_leak_frames: List[int] = []
     covers: List[float] = []
     person_frames = 0
+    leaked_people = 0
+    face_leaked_people = 0
     frames_with_person = 0
     for i in range(n):
         mask = labels[i] > 0
@@ -56,11 +61,14 @@ def score_leaks(
             person_frames += 1
             cover = _under_mask(mask, vis, h, w).mean()
             covers.append(float(cover))
-            leak |= cover < cover_threshold
+            if cover < cover_threshold:
+                leak = True
+                leaked_people += 1
             fk = kp[list(face_keypoints)]
             fk = fk[fk[:, 2] > min_keypoint_confidence]
             if len(fk) and not _under_mask(mask, fk, h, w).all():
                 face = True
+                face_leaked_people += 1
         frames_with_person += counted
         if leak:
             leak_frames.append(i)
@@ -74,6 +82,10 @@ def score_leaks(
         "face_leak_frames": len(face_leak_frames),
         "leak_frame_share": _share(len(leak_frames), frames_with_person),
         "face_leak_frame_share": _share(len(face_leak_frames), frames_with_person),
+        "leaked_people": leaked_people,
+        "face_leaked_people": face_leaked_people,
+        "leaked_people_share": _share(leaked_people, person_frames),
+        "face_leaked_people_share": _share(face_leaked_people, person_frames),
         "mean_keypoint_cover": round(float(np.mean(covers)), 3) if covers else None,
         "leak_frame_indices": leak_frames,
         "face_leak_frame_indices": face_leak_frames,

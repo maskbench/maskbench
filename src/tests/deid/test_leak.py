@@ -65,3 +65,15 @@ def test_dilation_forgives_keypoints_on_the_mask_edge():
 def test_frame_count_mismatch_raises():
     with pytest.raises(ValueError):
         score_leaks(masks(2, []), [frame_poses()])
+
+
+def test_leaked_people_count_each_person_not_each_frame():
+    # frame 0: masked person + unmasked person; frame 1: both unmasked
+    outside = [(x + 20, y + 20) for x, y in INSIDE]
+    poses = [frame_poses(person(INSIDE), person(outside))] * 2
+    res = score_leaks(masks(2, [0]), poses, dilate_px=0)
+    assert res["leak_frames"] == 2
+    assert res["person_frames"] == 4
+    assert res["leaked_people"] == 3
+    assert res["face_leaked_people"] == 3
+    assert res["leaked_people_share"] == pytest.approx(0.75)

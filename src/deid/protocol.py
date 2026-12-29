@@ -149,15 +149,17 @@ def markdown_report(results: Dict) -> str:
         if v.get("case"):
             lines += [f"Case: **{v['case']}**. {v['case_description']}",
                       f"Scores that matter most here: {', '.join(v['lead_scores'])}.", ""]
-        head = "| Method | Leak frames | Face-leak frames | Mean keypoint cover | IDs | Short IDs | Suspected transfers |"
-        sep = "|---|---:|---:|---:|---:|---:|---:|"
+        head = "| Method | Leak frames | Face-leak frames | Leaked people | Face-leaked people | Mean keypoint cover | IDs | Short IDs | Suspected transfers |"
+        sep = "|---|---:|---:|---:|---:|---:|---:|---:|---:|"
         if has_gt:
             head += " IDF1 | ID switches | ID transfers |"
             sep += "---:|---:|---:|"
         lines += [head, sep]
         for method, m in v["methods"].items():
             lk, idn = m["leak"], m["identity"]
-            row = f"| {method} | {lk['leak_frames']} | {lk['face_leak_frames']} | {lk['mean_keypoint_cover']} | "
+            row = (f"| {method} | {lk['leak_frames']} | {lk['face_leak_frames']} | "
+                   f"{_count_share(lk['leaked_people'], lk['leaked_people_share'])} | "
+                   f"{_count_share(lk['face_leaked_people'], lk['face_leaked_people_share'])} | {lk['mean_keypoint_cover']} | ")
             if idn is None:
                 row += "– | – | – |" + (" – | – | – |" if has_gt else "")
             else:
@@ -167,7 +169,9 @@ def markdown_report(results: Dict) -> str:
                     row += f" {g['idf1']} | {g['id_switches']} | {g['id_transfers']} |"
             lines.append(row)
         first = next(iter(v["methods"].values()))["leak"]
-        lines += ["", f"{first['frames']} frames, {first['frames_with_person']} with at least one person found by the pose probe.", ""]
+        lines += ["", f"{first['frames']} frames, {first['frames_with_person']} with at least one person found by the pose probe, "
+                  f"{first['person_frames']} person-frames (one person in one frame). "
+                  "Leaked people count person-frames; the share is of all person-frames.", ""]
         kv_rows = [(method, m["keep_visible"]) for method, m in v["methods"].items() if m.get("keep_visible")]
         if kv_rows:
             lines += [f"Keep visible: ground-truth IDs {kv_rows[0][1]['keep_visible_ids']}.", "",
@@ -178,3 +182,7 @@ def markdown_report(results: Dict) -> str:
                              f"{kv['kept_hidden_frames']} |")
             lines.append("")
     return "\n".join(lines)
+
+
+def _count_share(n, share) -> str:
+    return f"{n} ({share:.0%})" if share is not None else str(n)

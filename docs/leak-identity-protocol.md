@@ -24,6 +24,8 @@ A pose model (the "probe") finds people in the original video. For every person 
 
 The report counts the frames with at least one leak and the frames with at least one face leak. Masks are widened by 2 pixels first, so a keypoint on the mask edge does not count. The probe can miss people as well, so these counts are a lower bound.
 
+It also counts **leaked people**: each person in each frame who leaks, with their share of all person-frames found by the probe (and the same for face leaks). In a crowd, one small person far away makes the whole frame a leak frame, so on MOT17-09 even the best method leaked in 47% of frames. The per-person count still separates the methods there.
+
 ## Identity scores
 
 Without ground truth the report gives:
@@ -54,7 +56,7 @@ Every video can name a case. The names follow the masking templates in the Maski
 | focus_group | several seated people who talk in turn | face leaks, ID switches, ID transfers |
 | gesture | face and body masked, hands visible | face leaks |
 | classroom | teacher visible, children masked | protected leaks, protected face leaks, ID transfers, teacher hidden |
-| crowd | public spaces, many small people | leaks |
+| crowd | public spaces, many small people | leaked people, face-leaked people |
 
 For **keep-visible** cases, list the ground-truth IDs that should stay visible under `keep_visible`. The protocol then splits the leak check in two:
 

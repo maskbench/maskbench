@@ -42,7 +42,7 @@ CASES = {
     },
     "crowd": {
         "description": "Public spaces: many small people; light masking for crowd behaviour.",
-        "lead_scores": ["leak_frames"],
+        "lead_scores": ["leaked_people", "face_leaked_people"],
         "keep_visible": False,
     },
 }
